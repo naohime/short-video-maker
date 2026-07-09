@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ショート動画メーカー</title>
+<style>
+  :root {
+    --bg: #12121a;
+    --panel: #1c1c28;
+    --panel2: #252534;
+    --border: #34344a;
+    --text: #eceef5;
+    --muted: #9aa0b5;
+    --accent: #7c5cff;
+    --accent2: #ff5c8a;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 700;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-right: auto;
+  }
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: filter .15s, transform .05s;
+    white-space: nowrap;
+  }
+  button:hover { filter: brightness(1.2); }
+  button:active { transform: scale(.97); }
+  button.primary {
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border: none;
+    font-weight: 700;
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  main {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+  }
+  /* ---- シーン一覧 ---- */
+  #sceneListPanel {
+    width: 200px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 8px;
+    overflow-y: auto;
+  }
+  .panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: .08em;
+  }
+  .scene-item {
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px;
+    cursor: pointer;
+    background: var(--panel2);
+    position: relative;
+  }
+  .scene-item.active { border-color: var(--accent); }
+  .scene-thumb {
+    width: 100%;
+    aspect-ratio: 9/16;
+    max-height: 110px;
+    border-radius: 6px;
+    object-fit: cover;
+    display: block;
+    background: #000;
+  }
+  .scene-meta {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 6px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .scene-item .mini-btns {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: none;
+    gap: 4px;
+  }
+  .scene-item:hover .mini-btns { display: flex; }
+  .mini-btns button {
+    padding: 2px 6px;
+    font-size: 11px;
+    border-radius: 6px;
+    background: rgba(0,0,0,.6);
+  }
+  /* ---- プレビュー ---- */
+  #previewPanel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    min-width: 0;
+    background:
+      radial-gradient(ellipse at top left, rgba(124,92,255,.08), transparent 60%),
+      radial-gradient(ellipse at bottom right, rgba(255,92,138,.08), transparent 60%);
+  }
+  #canvasWrap {
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    position: relative;
+  }
+  #stage { width: 100%; height: 100%; display: block; }
+  #playbar {
+    width: min(420px, 90%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #seek { flex: 1; accent-color: var(--accent); }
+  #timeLabel { font-size: 12px; color: var(--muted); min-width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+  /* ---- 編集パネル ---- */
+  #editorPanel {
+    width: 300px;
+    flex-shrink: 0;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+  textarea, select, input[type="text"] {
+    font-family: inherit;
+    font-size: 13px;
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    resize: vertical;
+  }
+  textarea { min-height: 64px; }
+  input[type="range"] { accent-color: var(--accent); width: 100%; }
+  input[type="color"] {
+    width: 100%;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel2);
+    padding: 2px;
+    cursor: pointer;
+  }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+  .swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 2px solid transparent;
+    cursor: pointer;
+  }
+  .swatch.active { border-color: #fff; }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .divider { border-top: 1px solid var(--border); }
+  #progressOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,10,16,.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 16px;
+    z-index: 100;
+  }
+  #progressOverlay.show { display: flex; }
+  #progressBarOuter {
+    width: 320px;
+    height: 10px;
+    background: var(--panel2);
+    border-radius: 5px;
+    overflow: hidden;
+  }
+  #progressBarInner {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width .2s;
+  }
+  .file-btn { position: relative; overflow: hidden; }
+  .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  @media (max-width: 1100px) {
+    #sceneListPanel { width: 150px; }
+    #editorPanel { width: 250px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎬 ショート動画メーカー</h1>
+  <button id="playBtn">▶ 再生</button>
+  <button id="exportBtn" class="primary">⬇ 動画を書き出す</button>
+</header>
+
+<main>
+  <!-- シーン一覧 -->
+  <aside id="sceneListPanel">
+    <div class="panel-title">シーン</div>
+    <div id="sceneList"></div>
+    <button id="addSceneBtn">＋ シーンを追加</button>
+  </aside>
+
+  <!-- プレビュー -->
+  <section id="previewPanel">
+    <div id="canvasWrap">
+      <canvas id="stage" width="1080" height="1920"></canvas>
+    </div>
+    <div id="playbar">
+      <input type="range" id="seek" min="0" max="1000" value="0">
+      <span id="timeLabel">0.0 / 0.0 秒</span>
+    </div>
+  </section>
+
+  <!-- 編集パネル -->
+  <aside id="editorPanel">
+    <div class="panel-title">シーンの編集</div>
+
+    <div class="field">
+      <label>テキスト（改行OK・絵文字OK）</label>
+      <textarea id="textInput" placeholder="ここに文字を入力"></textarea>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>文字色</label>
+        <input type="color" id="textColor" value="#ffffff">
+      </div>
+      <div class="field">
+        <label>文字サイズ <span id="fontSizeLabel"></span></label>
+        <input type="range" id="fontSize" min="40" max="180" value="92">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>テキストの動き</label>
+      <select id="animSelect">
+        <option value="fade">ふわっと表示</option>
+        <option value="slideUp">下からスライド</option>
+        <option value="zoom">ズームイン</option>
+        <option value="pop">ポップ（弾む）</option>
+        <option value="typewriter">1文字ずつ表示</option>
+        <option value="none">動きなし</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>表示時間 <span id="durationLabel"></span></label>
+      <input type="range" id="duration" min="1" max="10" step="0.5" value="3">
+    </div>
+
+    <div class="divider"></div>
+    <div class="panel-title">背景</div>
+
+    <div class="field">
+      <label>グラデーションから選ぶ</label>
+      <div class="swatches" id="gradSwatches"></div>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <label>色1</label>
+        <input type="color" id="bgColor1" value="#7c5cff">
+      </div>
+      <div class="field">
+        <label>色2</label>
+        <input type="color" id="bgColor2" value="#ff5c8a">
+      </div>
+    </div>
+
+    <div class="field">
+      <button class="file-btn">🖼 写真を背景にする<input type="file" id="bgImageInput" accept="image/*"></button>
+      <button id="clearBgImageBtn" style="display:none">背景写真を外す</button>
+      <div class="hint">写真はゆっくりズームする「Ken Burns」効果付きで表示されます。</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="panel-title">BGM</div>
+
+    <div class="field">
+      <button class="file-btn">🎵 音楽ファイルを選ぶ<input type="file" id="bgmInput" accept="audio/*"></button>
+      <div class="hint" id="bgmLabel">未設定（なくてもOK）</div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="hint">
+      書き出しはブラウザだけで完結します。再生しながら録画するので、動画の長さぶんだけ時間がかかります。
+    </div>
+  </aside>
+</main>
+
+<div id="progressOverlay">
+  <div style="font-size:15px;font-weight:700">動画を書き出し中…</div>
+  <div id="progressBarOuter"><div id="progressBarInner"></div></div>
+  <div class="hint" id="progressText">0%</div>
+</div>
+
+<script>
+"use strict";
+
+/* ================= 状態 ================= */
+
+const GRADIENTS = [
+  ["#7c5cff", "#ff5c8a"], ["#ff9a3d", "#ff3d77"], ["#00c6ff", "#0072ff"],
+  ["#11998e", "#38ef7d"], ["#f7971e", "#ffd200"], ["#654ea3", "#eaafc8"],
+  ["#232526", "#414345"], ["#0f0c29", "#302b63"],
+];
+
+let sceneSeq = 0;
+function makeScene() {
+  const g = GRADIENTS[sceneSeq % GRADIENTS.length];
+  sceneSeq++;
+  return {
+    id: sceneSeq,
+    text: "テキストを入力",
+    textColor: "#ffffff",
+    fontSize: 92,
+    anim: "fade",
+    duration: 3,
+    bgColor1: g[0],
+    bgColor2: g[1],
+    bgImage: null,       // Image オブジェクト
+  };
+}
+
+const state = {
+  scenes: [makeScene()],
+  current: 0,
+  bgmBuffer: null,       // AudioBuffer
+  bgmName: null,
+};
+
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const TRANSITION = 0.5; // クロスフェード秒
+
+const totalDuration = () => state.scenes.reduce((s, sc) => s + sc.duration, 0);
+
+/* ================= 描画 ================= */
+
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+function easeOutBack(t) {
+  const c = 1.70158;
+  return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2);
+}
+
+function drawBackground(sc, localT, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (sc.bgImage) {
+    // Ken Burns: ゆっくりズーム
+    const p = Math.min(1, localT / sc.duration);
+    const scale = 1.05 + 0.12 * p;
+    const img = sc.bgImage;
+    const coverScale = Math.max(W / img.width, H / img.height) * scale;
+    const dw = img.width * coverScale, dh = img.height * coverScale;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    // 文字を読みやすくする薄暗いオーバーレイ
+    ctx.fillStyle = "rgba(0,0,0,.28)";
+    ctx.fillRect(0, 0, W, H);
+  } else {
+    // グラデーションの角度がゆっくり回る
+    const ang = Math.PI / 4 + localT * 0.15;
+    const r = Math.max(W, H);
+    const cx = W / 2, cy = H / 2;
+    const grad = ctx.createLinearGradient(
+      cx - Math.cos(ang) * r, cy - Math.sin(ang) * r,
+      cx + Math.cos(ang) * r, cy + Math.sin(ang) * r
+    );
+    grad.addColorStop(0, sc.bgColor1);
+    grad.addColorStop(1, sc.bgColor2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
+}
+
+// 手動折り返し込みで行配列を作る
+function layoutLines(sc) {
+  ctx.font = `800 ${sc.fontSize}px "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif`;
+  const maxW = W - 140;
+  const lines = [];
+  for (const raw of sc.text.split("\n")) {
+    let line = "";
+    for (const ch of raw) {
+      if (ctx.measureText(line + ch).width > maxW && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line += ch;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function drawText(sc, localT, alpha, editing) {
+  if (!sc.text.trim()) return;
+  const lines = layoutLines(sc);
+  const lineH = sc.fontSize * 1.3;
+  const blockH = lines.length * lineH;
+  let a = Math.min(1, localT / 0.8); // 登場アニメの進行度
+  if (editing) a = 1; // 編集中はアニメ完了状態で表示
+  let offY = 0, scale = 1, textAlpha = 1;
+
+  switch (sc.anim) {
+    case "fade":     textAlpha = easeOut(a); break;
+    case "slideUp":  textAlpha = easeOut(a); offY = (1 - easeOut(a)) * 220; break;
+    case "zoom":     textAlpha = easeOut(a); scale = 0.6 + 0.4 * easeOut(a); break;
+    case "pop":      textAlpha = Math.min(1, a * 2); scale = easeOutBack(a); break;
+    case "none":     break;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = alpha * textAlpha;
+  ctx.translate(W / 2, H / 2 + offY);
+  ctx.scale(scale, scale);
+  ctx.font = `800 ${sc.fontSize}px "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0,0,0,.45)";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = sc.textColor;
+
+  // typewriter: 表示する文字数を時間で制御
+  let budget = Infinity;
+  if (sc.anim === "typewriter" && !editing) {
+    budget = Math.floor(localT / 0.07);
+  }
+  let used = 0;
+  lines.forEach((line, i) => {
+    const y = -blockH / 2 + lineH * (i + 0.5);
+    let shown = line;
+    if (budget !== Infinity) {
+      const remain = Math.max(0, budget - used);
+      shown = [...line].slice(0, remain).join("");
+      used += [...line].length;
+    }
+    if (shown) ctx.fillText(shown, 0, y);
+  });
+  ctx.restore();
+}
+
+function drawScene(sc, localT, alpha, editing) {
+  drawBackground(sc, localT, alpha);
+  drawText(sc, localT, alpha, editing);
+}
+
+// 全体時刻 t 秒 の絵を描く。editing=true なら登場アニメを完了状態で描く
+function renderAt(t, editing) {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+
+  let acc = 0;
+  for (let i = 0; i < state.scenes.length; i++) {
+    const sc = state.scenes[i];
+    if (t < acc + sc.duration || i === state.scenes.length - 1) {
+      const localT = Math.min(t - acc, sc.duration);
+      // シーン冒頭は前のシーンからクロスフェード
+      if (i > 0 && localT < TRANSITION && !editing) {
+        const prev = state.scenes[i - 1];
+        drawScene(prev, prev.duration, 1);
+        drawScene(sc, localT, localT / TRANSITION);
+      } else {
+        drawScene(sc, localT, 1, editing);
+      }
+      return;
+    }
+    acc += sc.duration;
+  }
+}
+
+/* ================= プレビュー再生 ================= */
+
+const playBtn = document.getElementById("playBtn");
+const seek = document.getElementById("seek");
+const timeLabel = document.getElementById("timeLabel");
+
+let playing = false;
+let playStart = 0;   // performance.now 基準
+let playOffset = 0;  // 再生開始位置（秒）
+let rafId = null;
+let previewAudio = null; // {ctx, src}
+
+function currentTime() {
+  return playing ? playOffset + (performance.now() - playStart) / 1000 : playOffset;
+}
+
+function updateTimeUI(t) {
+  const total = totalDuration();
+  seek.value = total ? Math.round((t / total) * 1000) : 0;
+  timeLabel.textContent = `${t.toFixed(1)} / ${total.toFixed(1)} 秒`;
+}
+
+function tick() {
+  const t = currentTime();
+  const total = totalDuration();
+  if (t >= total) {
+    stopPlayback(0);
+    renderAt(0, true);
+    updateTimeUI(0);
+    return;
+  }
+  renderAt(t);
+  updateTimeUI(t);
+  rafId = requestAnimationFrame(tick);
+}
+
+function startBgmPreview(offset) {
+  if (!state.bgmBuffer) return;
+  const actx = new AudioContext();
+  const src = actx.createBufferSource();
+  src.buffer = state.bgmBuffer;
+  src.loop = true;
+  src.connect(actx.destination);
+  src.start(0, offset % state.bgmBuffer.duration);
+  previewAudio = { ctx: actx, src };
+}
+
+function stopBgmPreview() {
+  if (previewAudio) {
+    try { previewAudio.src.stop(); } catch (e) {}
+    previewAudio.ctx.close();
+    previewAudio = null;
+  }
+}
+
+function startPlayback() {
+  if (playOffset >= totalDuration()) playOffset = 0;
+  playing = true;
+  playStart = performance.now();
+  playBtn.textContent = "⏸ 停止";
+  startBgmPreview(playOffset);
+  tick();
+}
+
+function stopPlayback(offset) {
+  playing = false;
+  if (rafId) cancelAnimationFrame(rafId);
+  if (offset !== undefined) playOffset = offset;
+  else playOffset = currentTime();
+  playBtn.textContent = "▶ 再生";
+  stopBgmPreview();
+}
+
+playBtn.addEventListener("click", () => {
+  if (playing) stopPlayback();
+  else startPlayback();
+});
+
+seek.addEventListener("input", () => {
+  if (playing) stopPlayback();
+  playOffset = (seek.value / 1000) * totalDuration();
+  renderAt(playOffset);
+  updateTimeUI(playOffset);
+});
+
+/* ================= シーン一覧 UI ================= */
+
+const sceneListEl = document.getElementById("sceneList");
+const thumbCanvas = document.createElement("canvas");
+thumbCanvas.width = 135; thumbCanvas.height = 240;
+
+function sceneThumb(sc) {
+  // メインキャンバスに描いて縮小コピー
+  renderAt(sceneStartTime(sc) + Math.min(1, sc.duration));
+  const tctx = thumbCanvas.getContext("2d");
+  tctx.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  return thumbCanvas.toDataURL("image/jpeg", 0.6);
+}
+
+function sceneStartTime(target) {
+  let acc = 0;
+  for (const sc of state.scenes) {
+    if (sc === target) return acc;
+    acc += sc.duration;
+  }
+  return 0;
+}
+
+function renderSceneList() {
+  sceneListEl.innerHTML = "";
+  state.scenes.forEach((sc, i) => {
+    const item = document.createElement("div");
+    item.className = "scene-item" + (i === state.current ? " active" : "");
+    const img = document.createElement("img");
+    img.className = "scene-thumb";
+    img.src = sceneThumb(sc);
+    const meta = document.createElement("div");
+    meta.className = "scene-meta";
+    meta.innerHTML = `<span>${i + 1}</span><span>${sc.duration}秒</span>`;
+    const btns = document.createElement("div");
+    btns.className = "mini-btns";
+    const mk = (label, title, fn) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.title = title;
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    if (i > 0) btns.appendChild(mk("↑", "上へ", () => moveScene(i, -1)));
+    if (i < state.scenes.length - 1) btns.appendChild(mk("↓", "下へ", () => moveScene(i, 1)));
+    btns.appendChild(mk("⧉", "複製", () => duplicateScene(i)));
+    if (state.scenes.length > 1) btns.appendChild(mk("✕", "削除", () => deleteScene(i)));
+    item.appendChild(img);
+    item.appendChild(meta);
+    item.appendChild(btns);
+    item.addEventListener("click", () => selectScene(i));
+    sceneListEl.appendChild(item);
+  });
+  // 一覧描画でキャンバスを汚したので現在位置を描き直す
+  renderAt(playOffset, !playing);
+  updateTimeUI(playOffset);
+}
+
+function selectScene(i) {
+  state.current = i;
+  if (playing) stopPlayback();
+  playOffset = sceneStartTime(state.scenes[i]);
+  fillEditor();
+  renderSceneList();
+}
+
+function moveScene(i, dir) {
+  const [sc] = state.scenes.splice(i, 1);
+  state.scenes.splice(i + dir, 0, sc);
+  state.current = i + dir;
+  renderSceneList();
+}
+
+function duplicateScene(i) {
+  const src = state.scenes[i];
+  const copy = { ...src, id: ++sceneSeq };
+  state.scenes.splice(i + 1, 0, copy);
+  selectScene(i + 1);
+}
+
+function deleteScene(i) {
+  state.scenes.splice(i, 1);
+  selectScene(Math.min(i, state.scenes.length - 1));
+}
+
+document.getElementById("addSceneBtn").addEventListener("click", () => {
+  state.scenes.push(makeScene());
+  selectScene(state.scenes.length - 1);
+});
+
+/* ================= 編集パネル ================= */
+
+const el = (id) => document.getElementById(id);
+const cur = () => state.scenes[state.current];
+
+function fillEditor() {
+  const sc = cur();
+  el("textInput").value = sc.text;
+  el("textColor").value = sc.textColor;
+  el("fontSize").value = sc.fontSize;
+  el("fontSizeLabel").textContent = sc.fontSize;
+  el("animSelect").value = sc.anim;
+  el("duration").value = sc.duration;
+  el("durationLabel").textContent = sc.duration + "秒";
+  el("bgColor1").value = sc.bgColor1;
+  el("bgColor2").value = sc.bgColor2;
+  el("clearBgImageBtn").style.display = sc.bgImage ? "" : "none";
+  renderSwatches();
+}
+
+// 編集反映（サムネ更新は重いので少し遅らせる）
+let thumbTimer = null;
+function applyEdit(refreshThumbs = true) {
+  renderAt(playOffset, true);
+  if (refreshThumbs) {
+    clearTimeout(thumbTimer);
+    thumbTimer = setTimeout(renderSceneList, 300);
+  }
+}
+
+el("textInput").addEventListener("input", () => { cur().text = el("textInput").value; applyEdit(); });
+el("textColor").addEventListener("input", () => { cur().textColor = el("textColor").value; applyEdit(); });
+el("fontSize").addEventListener("input", () => {
+  cur().fontSize = +el("fontSize").value;
+  el("fontSizeLabel").textContent = el("fontSize").value;
+  applyEdit();
+});
+el("animSelect").addEventListener("change", () => { cur().anim = el("animSelect").value; applyEdit(false); });
+el("duration").addEventListener("input", () => {
+  cur().duration = +el("duration").value;
+  el("durationLabel").textContent = el("duration").value + "秒";
+  applyEdit();
+});
+el("bgColor1").addEventListener("input", () => { cur().bgColor1 = el("bgColor1").value; cur().bgImage = null; fillEditor(); applyEdit(); });
+el("bgColor2").addEventListener("input", () => { cur().bgColor2 = el("bgColor2").value; cur().bgImage = null; fillEditor(); applyEdit(); });
+
+function renderSwatches() {
+  const wrap = el("gradSwatches");
+  wrap.innerHTML = "";
+  GRADIENTS.forEach(([c1, c2]) => {
+    const s = document.createElement("div");
+    s.className = "swatch";
+    s.style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+    if (!cur().bgImage && cur().bgColor1 === c1 && cur().bgColor2 === c2) s.classList.add("active");
+    s.addEventListener("click", () => {
+      const sc = cur();
+      sc.bgColor1 = c1; sc.bgColor2 = c2; sc.bgImage = null;
+      fillEditor();
+      applyEdit();
+    });
+    wrap.appendChild(s);
+  });
+}
+
+el("bgImageInput").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    cur().bgImage = img;
+    fillEditor();
+    applyEdit();
+  };
+  img.src = URL.createObjectURL(file);
+  e.target.value = "";
+});
+
+el("clearBgImageBtn").addEventListener("click", () => {
+  cur().bgImage = null;
+  fillEditor();
+  applyEdit();
+});
+
+/* ================= BGM ================= */
+
+el("bgmInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const actx = new AudioContext();
+  try {
+    state.bgmBuffer = await actx.decodeAudioData(buf);
+    state.bgmName = file.name;
+    el("bgmLabel").textContent = `🎵 ${file.name}（動画の長さに合わせてループ）`;
+  } catch (err) {
+    alert("この音声ファイルは読み込めませんでした: " + err.message);
+  } finally {
+    actx.close();
+    e.target.value = "";
+  }
+});
+
+/* ================= 書き出し ================= */
+
+const overlay = el("progressOverlay");
+const progressInner = el("progressBarInner");
+const progressText = el("progressText");
+
+function pickMimeType() {
+  const candidates = [
+    "video/mp4;codecs=avc1,mp4a.40.2",
+    "video/mp4",
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  return candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+}
+
+el("exportBtn").addEventListener("click", async () => {
+  if (playing) stopPlayback();
+  const total = totalDuration();
+  if (total <= 0) return;
+
+  overlay.classList.add("show");
+  progressInner.style.width = "0%";
+  progressText.textContent = "0%";
+
+  const videoStream = canvas.captureStream(30);
+  const tracks = [...videoStream.getVideoTracks()];
+
+  // BGM を録音ストリームへミックス
+  let actx = null;
+  if (state.bgmBuffer) {
+    actx = new AudioContext();
+    const dest = actx.createMediaStreamDestination();
+    const src = actx.createBufferSource();
+    src.buffer = state.bgmBuffer;
+    src.loop = true;
+    const gain = actx.createGain();
+    // 最後の1秒でフェードアウト
+    gain.gain.setValueAtTime(1, actx.currentTime);
+    gain.gain.setValueAtTime(1, actx.currentTime + Math.max(0, total - 1));
+    gain.gain.linearRampToValueAtTime(0, actx.currentTime + total);
+    src.connect(gain).connect(dest);
+    src.start();
+    tracks.push(...dest.stream.getAudioTracks());
+  }
+
+  const mime = pickMimeType();
+  const recorder = new MediaRecorder(new MediaStream(tracks), {
+    mimeType: mime || undefined,
+    videoBitsPerSecond: 8_000_000,
+  });
+  const chunks = [];
+  recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+
+  const done = new Promise((resolve) => { recorder.onstop = resolve; });
+  recorder.start(200);
+
+  // リアルタイムで再生しながら録画
+  const t0 = performance.now();
+  await new Promise((resolve) => {
+    (function frame() {
+      const t = (performance.now() - t0) / 1000;
+      if (t >= total) { resolve(); return; }
+      renderAt(t);
+      const pct = Math.min(100, Math.round((t / total) * 100));
+      progressInner.style.width = pct + "%";
+      progressText.textContent = pct + "%";
+      requestAnimationFrame(frame);
+    })();
+  });
+
+  recorder.stop();
+  await done;
+  if (actx) actx.close();
+
+  const ext = mime.startsWith("video/mp4") ? "mp4" : "webm";
+  const blob = new Blob(chunks, { type: mime || "video/webm" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `short-video-${Date.now()}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+
+  overlay.classList.remove("show");
+  renderAt(playOffset);
+});
+
+/* ================= レイアウト ================= */
+
+// プレビュー領域に収まる最大の 9:16 サイズにキャンバスを合わせる
+function fitCanvas() {
+  const panel = document.getElementById("previewPanel");
+  const wrap = document.getElementById("canvasWrap");
+  const availW = panel.clientWidth - 32;
+  const availH = panel.clientHeight - 90; // 再生バーぶんを確保
+  let h = availH;
+  let w = h * 9 / 16;
+  if (w > availW) { w = availW; h = w * 16 / 9; }
+  wrap.style.width = Math.max(80, w) + "px";
+  wrap.style.height = Math.max(142, h) + "px";
+}
+window.addEventListener("resize", fitCanvas);
+
+/* ================= 初期化 ================= */
+
+fitCanvas();
+
+fillEditor();
+renderSceneList();
+renderAt(0, true);
+updateTimeUI(0);
+</script>
+</body>
+</html>
